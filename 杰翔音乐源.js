@@ -1,7 +1,7 @@
 /*!
  * @name 杰翔聚合音源
  * @description 全平台支持flac，wy，qq，kg支持母带；kw 仅保留官方后端，且最高 320k mp3（官方无损档文件坏帧）；kg 无损档同样锁 320k mp3；2.4.4 起 kw/wy 直链自动走 https 并带后端熔断，弱网更稳
- * @version 2.4.5
+ * @version 2.4.6
  * @author https://qm.qq.com/cgi-bin/qm/qr?k=dEBGYbmu1lIRp7bAgHFim0W1uDsYl9v5&jump_from=webapi&authKey=fmTG96MhfqDQ5KARA/OvnuWAigCAloClvYhtSiEQd0jQneXmGons54BwlAh1+bUi
  * @homepage https://github.com/baiji6/molanyinyueyuan
  * @license MIT
@@ -43,6 +43,10 @@
       同时修掉溯音咪咕的致命校验 bug —— 它拿 kg 的 hash 去比咪咕 copyrightId，永远不等，
       等于把唯一走官方 CDN（移动网可达）的后端整条关闭，改按歌名 + 歌手比对。
       死链全部保留在 KG_BACKENDS_RAW 里留档，恢复前请重新实测。
+   10.【2.4.6】修 2.4.5 引入的简繁误杀：溯音咪咕 拿咪咕返回的**简体**歌名/歌手去比
+      洛雪传来的**繁体**（酷狗侧常见「周杰倫」「高橋優」），互相 includes 判 false，
+      兜底后端被误杀。改为「曲名前 2 字相同 + 歌手首字相同」的弱校验（简繁首字基本一致），
+      既防串歌又不会因为「倫/伦」「橋/桥」这种一对一字差异废掉整条兜底链路。
  */
 
 
@@ -1139,15 +1143,21 @@ const KG_BACKENDS_RAW = [
       // 2.4.5：kg 源传进来的是酷狗 hash，与咪咕 copyrightId 永远不相等，旧校验必然抛错，
       // 等于把这个唯一走官方 CDN（freetyst.nf.migu.cn，移动网可达）的后端整条关闭。
       // 改为按歌名 + 歌手比对，防止串歌。
-      const normText = (v) => String(v || '').replace(/[\s\-—_()（）\[\]【】·.,，、\/&]/g, '').toLowerCase()
+      // 2.4.6：酷狗侧的曲名/歌手常常是繁体（「周杰倫」「高橋優」），咪咕返回简体，
+      // 逐字 includes 会把「倫/伦」「橋/桥」这种一对一字差异判成串歌，兜底后端被误杀。
+      // 改为弱校验：曲名前 2 字相同、歌手首字相同（简繁首字基本一致），能挡住真正的串歌，
+      // 又不会因为个别字简繁差异废掉整条链路。
+      const normText = (v) => String(v || '')
+        .replace(/[\s\-—_()（）\[\]【】·.,，、\/&?？!！:：'"“”‘’]/g, '')
+        .toLowerCase()
       const wantName = normText(musicInfo && (musicInfo.name || musicInfo.songName))
       const gotName = normText(data.song)
-      if (wantName && gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
+      if (wantName && gotName && wantName.slice(0, 2) !== gotName.slice(0, 2)) {
         throw new Error('溯音咪咕: 曲名不匹配(' + data.song + ')')
       }
       const wantSinger = normText(musicInfo && (musicInfo.singer || musicInfo.artist))
       const gotSinger = normText(data.singer)
-      if (wantSinger && gotSinger && !gotSinger.includes(wantSinger.slice(0, 4)) && !wantSinger.includes(gotSinger.slice(0, 4))) {
+      if (wantSinger && gotSinger && wantSinger.charAt(0) !== gotSinger.charAt(0)) {
         throw new Error('溯音咪咕: 歌手不匹配(' + data.singer + ')')
       }
       return data.url
