@@ -1,7 +1,7 @@
 /*!
  * @name 杰翔聚合音源
  * @description 全平台支持flac，wy，qq，kg支持母带；kw 仅保留官方后端，且最高 320k mp3（官方无损档文件坏帧）；kg 无损档同样锁 320k mp3；2.4.4 起 kw/wy 直链自动走 https 并带后端熔断，弱网更稳
- * @version 2.4.6
+ * @version 2.4.7
  * @author https://qm.qq.com/cgi-bin/qm/qr?k=dEBGYbmu1lIRp7bAgHFim0W1uDsYl9v5&jump_from=webapi&authKey=fmTG96MhfqDQ5KARA/OvnuWAigCAloClvYhtSiEQd0jQneXmGons54BwlAh1+bUi
  * @homepage https://github.com/baiji6/molanyinyueyuan
  * @license MIT
@@ -47,6 +47,10 @@
       洛雪传来的**繁体**（酷狗侧常见「周杰倫」「高橋優」），互相 includes 判 false，
       兜底后端被误杀。改为「曲名前 2 字相同 + 歌手首字相同」的弱校验（简繁首字基本一致），
       既防串歌又不会因为「倫/伦」「橋/桥」这种一对一字差异废掉整条兜底链路。
+   11.【2.4.7】2.4.6 的首字比对仍会误杀带前缀的歌手（`A35 - 周杰伦` 规范化后首字是 `a`，
+      与咪咕的「周杰伦」不同）以及繁体曲名。改为「**共同字**」判定：曲名/歌手只要有一
+      个共同字符就放行（简繁多数共用字，`A35周杰伦` 与 `周杰伦` 仍共享「周杰伦」三字），
+      完全没有交集才判串歌。实测 `Brahms: Variations…` 对「晴天」仍被正确拦下。
  */
 
 
@@ -1150,14 +1154,22 @@ const KG_BACKENDS_RAW = [
       const normText = (v) => String(v || '')
         .replace(/[\s\-—_()（）\[\]【】·.,，、\/&?？!！:：'"“”‘’]/g, '')
         .toLowerCase()
+      // 2.4.7：只要有一个共同字符就放行 —— 简繁（周杰倫/周杰伦）、带前缀的歌手
+      // （`A35 - 周杰伦` 规范化为 `a35周杰伦`）都能过；完全没有交集才判串歌。
+      const shareChar = (a, b) => {
+        if (!a || !b) return true
+        const setB = new Set(b)
+        for (const c of new Set(a)) if (setB.has(c)) return true
+        return false
+      }
       const wantName = normText(musicInfo && (musicInfo.name || musicInfo.songName))
       const gotName = normText(data.song)
-      if (wantName && gotName && wantName.slice(0, 2) !== gotName.slice(0, 2)) {
+      if (!shareChar(wantName, gotName)) {
         throw new Error('溯音咪咕: 曲名不匹配(' + data.song + ')')
       }
       const wantSinger = normText(musicInfo && (musicInfo.singer || musicInfo.artist))
       const gotSinger = normText(data.singer)
-      if (wantSinger && gotSinger && wantSinger.charAt(0) !== gotSinger.charAt(0)) {
+      if (!shareChar(wantSinger, gotSinger)) {
         throw new Error('溯音咪咕: 歌手不匹配(' + data.singer + ')')
       }
       return data.url
