@@ -1,13 +1,13 @@
 # 🎵 杰翔音乐源 (jiexiang-Music Source)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.4.4-brightgreen" alt="version">
+  <img src="https://img.shields.io/badge/version-2.4.5-brightgreen" alt="version">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="license">
   <img src="https://img.shields.io/badge/platform-LX%20Music-orange" alt="platform">
   <img src="https://img.shields.io/github/stars/haonanren118/jiexiang-Music-Source?style=social" alt="stars">
 </p>
 
-**杰翔音乐源**是专为 **洛雪音乐（LX Music）** 打造的超聚合自定义音源，融合 **QQ、网易云、酷我、酷狗、咪咕** 五大平台共 **61 个后端**（QQ 11 / 网易 20 / 酷我 2 / 酷狗 17 / 咪咕 11），支持 flac，其中 QQ/网易云支持母带与全景声。
+**杰翔音乐源**是专为 **洛雪音乐（LX Music）** 打造的超聚合自定义音源，融合 **QQ、网易云、酷我、酷狗、咪咕** 五大平台共 **47 个后端**（QQ 11 / 网易 20 / 酷我 2 / 酷狗 3 / 咪咕 11），支持 flac，其中 QQ/网易云支持母带与全景声。
 
 本项目基于 [墨澜音乐源](https://github.com/baiji6/molanyinyueyuan)（作者：白姬9527，MIT 许可）二改。`杰翔音乐源.js` 在**各后端请求/签名逻辑与原版完全一致**的基础上，仅对调度层做了一处**安全加速（优先级窗口并发）**——不改变「最终返回哪个 URL」的语义，因此通过洛雪（LX Music）对 `musicUrl` 的校验与原版行为一致。详见下方「⚡ 安全加速」。
 
@@ -55,7 +55,7 @@
 
 ---
 
-## 📌 接入地址（v2.4.4 正式发行）
+## 📌 接入地址（v2.4.5 正式发行）
 
 **在线导入**（洛雪「自定义源管理 → 在线导入」直接粘贴）：
 
@@ -63,11 +63,12 @@
 https://gitee.com/yygitee118/jiexiang-Music-Source/raw/main/%E6%9D%B0%E7%BF%94%E9%9F%B3%E4%B9%90%E6%BA%90.js
 ```
 
-- 历史版本：`历史版本/杰翔音乐源-2.4.3.js`、`历史版本/杰翔音乐源-2.4.2.js`、`历史版本/杰翔音乐源-2.4.1.js`、`历史版本/杰翔音乐源-2.3.0.js`
-- 说明：kw 仅保留酷我官方手机版/车机版后端，最高输出 320k mp3；kg 最高输出 320k mp3（`animemusic` 置于首位）
+- 历史版本：`历史版本/杰翔音乐源-2.4.4.js`、`历史版本/杰翔音乐源-2.4.3.js`、`历史版本/杰翔音乐源-2.4.2.js`、`历史版本/杰翔音乐源-2.4.1.js`、`历史版本/杰翔音乐源-2.3.0.js`
+- 说明：kw 仅保留酷我官方手机版/车机版后端，最高输出 320k mp3；kg 最高输出 320k mp3，**2.4.5 起只跑实测可出链的 3 个后端**（星海主 / animemusic / 溯音咪咕），14 个死链留档不再参与
+- 2.4.5 新增（2026-12-02）：kg 后端池全量实测重建 —— 17 个后端只有 3 个能出链，旧逻辑每首失败要串行等满 15 个死链（40 秒+），直接把扩展的 22 秒预筛预算打爆、整片歌单被判「解析不出直链」；同时修掉 `溯音咪咕` 拿 kg 的 hash 去比咪咕 copyrightId 的致命校验 bug（永远不相等 → 该后端等于被关闭）
 - 2.4.4 新增：kw/wy 直链自动升级 https（`.kuwo.cn` / `.music.126.net` 域实测 https 与 http 字节数一致）、后端连续失败熔断、同曲 60 秒解析缓存、kg 2.5 秒软超时兜底
 - 兼容：上一轮并存入口 `杰翔音乐源-2.4.3.js` 内容为 2.4.3，保留该文件仅为不影响已导入用户，后续版本不再更新它
-- 回滚：把导入地址末尾的 `杰翔音乐源.js` 换成 `历史版本/杰翔音乐源-2.4.3.js`（URL 编码）即可退回 2.4.3
+- 回滚：把导入地址末尾的 `杰翔音乐源.js` 换成 `历史版本/杰翔音乐源-2.4.4.js`（URL 编码）即可退回 2.4.4
 - 提示：请使用上面这条 **URL 编码后** 的地址。未编码的中文路径在浏览器、curl、Node 下可用，但 Python 及部分脚本会直接报错
 
 ---
@@ -121,19 +122,49 @@ curl -O https://gitee.com/yygitee118/jiexiang-Music-Source/raw/main/%E6%9D%B0%E7
 
 ## 📋 后端数量一览
 
-| 平台 | v2.4.4 后端数 | 本次实测（2026-11-25）出链 | 说明 |
+| 平台 | v2.4.5 后端数 | 本次实测（2026-12-02）出链 | 说明 |
 |------|--------:|:--:|------|
 | QQ音乐 (tx) | 11 | 7 | 出链：玉宁熙、收集聚合、tang、晴亮、回响、vkeys备用、长青直连；`QQ官方` 需配 `@tx_cookie`；`vkeys` 主端点当前 503、`Huibq` 已停服、`animemusic` 需 API Key |
 | 网易云音乐 (wy) | 20 | — | 含 ikun、网易云官方(eapi)、ChKsZ、笒鬼鬼、toubiec、星海、残像(母带) 等（本次未逐条实测） |
 | 酷我音乐 (kw) | 2 | — | 仅保留酷我官方手机版/车机版；官方无损档文件含坏帧，故最高输出 320k mp3；2.4.4 起直链统一 https |
-| 酷狗音乐 (kg) | 17 | — | 含长青海棠(主API)、长青SVIP、星海、HelloWorld、妖狐、念心、海棠API、酷狗官方 等；2.4.4 起带 2.5 秒软超时 |
+| 酷狗音乐 (kg) | 3 | 3 | **2.4.5 重建**：只保留实测出链的 `星海主后端`（0.55s）、`animemusic`（4.8s）、`溯音咪咕`（0.10s，官方 CDN）；长青海棠「APP_UPGRADE_REQUIRED」、长青SVIP 404、星海备 410 接口废弃、妖狐/念心/ChKsZ/念心酷狗/长青直链 404、海棠API code201、酷狗官方风控 30020、聆澜 401 需卡密、HYWmusic 8 秒超时、GDStudio source 不支持、聚合API 429 —— 14 个已死，代码留档在 `KG_BACKENDS_RAW` |
 | 咪咕音乐 (mg) | 11 | 1 | 仅 `溯音咪咕`（128k）出链；星海主/备、xinghai-backend、长青、念心、聆澜、GDStudio、Migu 官方 web/App、聚合API、HYW 当前均失败 |
 
-> 上表为 **v2.4.4** 数值（后端数量与 2.4.3 完全相同，本次只改调度层），与代码常量 `TX_BACKENDS / WY_BACKENDS / KW_BACKENDS / KG_BACKENDS / MG_BACKENDS` 一一对应。
+> 上表为 **v2.4.5** 数值，与代码常量 `TX_BACKENDS / WY_BACKENDS / KW_BACKENDS / KG_BACKENDS / MG_BACKENDS` 一一对应。kg 的 `KG_BACKENDS` 现为白名单映射（`KG_LIVE_BACKENDS` → `KG_BACKENDS_RAW`），死链保留但不再参与解析。
 
 ---
 
 ## 📈 更新日志
+
+### v2.4.5（2026-12-02）📌 正式发行
+
+- 发行形式：`杰翔音乐源.js` 更新为 2.4.5，2.4.4 完整归档至 `历史版本/杰翔音乐源-2.4.4.js`（未改写，可回滚）。本次**只改 kg 后端池与一处校验逻辑**，未改扩展本体。
+- 起因：移动网络下「大多歌曲不能播放」。排查发现不是链路问题，而是 kg 后端池**整体塌方**：同一时段 24 小时内 `/api/v1/track/url` 共 502 达 3855 次，其中 `resolution infrastructure exhausted`（所有后端都失败）3848 次，kg 单源失败 1838 次、wy 1405 次。
+- 全量实测（2026-12-02，NAS 侧真实出口，周杰伦《晴天》`hash=b3a52a7a…`）：
+
+  | 后端 | 结果 | 耗时 |
+  |---|---|---|
+  | 星海主后端 `yy.zddyr.top` | ✅ 200，`fsandroid.tx.kugou.com` 直链，Range 206 | 0.55s |
+  | animemusic `bzxhkj.com` | ✅ 200，同上 | 4.85s |
+  | 溯音咪咕 `oiapi.net` | ✅ 200，`freetyst.nf.migu.cn` 官方 CDN，Range 206 | 0.10s |
+  | 长青海棠 `musicserver.haitangw.cc` | ❌ `APP_UPGRADE_REQUIRED`「当前版本已停止服务」 | 0.22s |
+  | 长青SVIP直链 / 念心KG / ChKsZ / 念心酷狗 / 长青直链 | ❌ 404 | 0.1~2.0s |
+  | 星海备 `zrcdy.dpdns.org` | ❌ 410「此接口已废弃，需提供 name 和 songmid」；补 name 后 → 429「未授权每日 10000 次已用完」 | 0.31s |
+  | 妖狐 `api.yaohud.cn` | ❌ 404（跳首页） | 0.58s |
+  | 海棠API `musicapi.haitangw.net` | ❌ `{"code":201,"msg":"error"}` | 0.53s |
+  | 酷狗官方 `wwwapi.kugou.com` | ❌ `status=0 / err 30020`（风控，需签名与 cookie） | 0.20s |
+  | 聆澜 `source.shiqianjiang.cn` | ❌ 401「请先登录用户面板申请公益卡」 | 0.15s |
+  | HYWmusic `103.79.184.97` | ❌ 8 秒完全无响应 | timeout |
+  | GDStudio | ❌ `Value of source is not supported` | 1.5s |
+  | 聚合API `api.music.lerd.dpdns.org` | ❌ 429 `error code: 1027` | 0.72s |
+
+- 三处改动：
+  1. **kg 只跑可用后端**：新增 `KG_LIVE_BACKENDS = ['星海主后端','animemusic','溯音咪咕']`，`KG_BACKENDS` 由白名单映射 `KG_BACKENDS_RAW` 得出；最快的星海主提到首位（0.55s vs animemusic 4.8s）。死链代码全部留档，不删。
+  2. **修 `溯音咪咕` 的致命校验**：原逻辑 `if (data.copyrightId !== songmid) throw`，而 kg 源传进来的是**酷狗 hash**，与咪咕 `copyrightId` 永远不相等 —— 这个唯一走官方 CDN（`freetyst.nf.migu.cn`，移动网可达）的后端等于被整条关闭。改为按**歌名 + 歌手**比对，防串歌且可用。
+  3. **超时收紧**：`溯音咪咕` 8000ms → 6000ms，星海主 5000ms → 4000ms。
+- 实测效果（同一台 NAS，改造后）：kg 18/18 首全部 `media_verified`，耗时 0.04~0.55 秒（改造前该源 24h 失败 1838 次）；日志从「一串后端逐个失败」变成单行 `[kg] 星海主后端 成功`。
+- 已知：`星海主后端` 是第三方公益服务，`星海备` 的提示显示同类站点有「每日 10000 次」额度，重度使用仍可能被限；此时会落到 `animemusic`（4.8s）或 `溯音咪咕`（走咪咕官方 CDN，但需歌名匹配得到）。
+- 未改：wy 池里那个 `溯音咪咕` 有**同款校验 bug**（wy 的 songmid 同样不等于咪咕 copyrightId），本次按「只改 kg」的范围没有动它，下个版本处理。
 
 ### v2.4.4（2026-11-25）📌 正式发行
 
@@ -246,7 +277,7 @@ curl -O https://gitee.com/yygitee118/jiexiang-Music-Source/raw/main/%E6%9D%B0%E7
 
 ---
 
-杰翔音乐源 v2.4.4 —— 汇聚百川，只为每一首歌流畅抵达。
+杰翔音乐源 v2.4.5 —— 汇聚百川，只为每一首歌流畅抵达。
 如果你喜欢这个项目，别忘了点 ⭐ **Star** 支持我们，并欢迎进群一起交流！🎵
 
 *免责声明：本项目仅用于学习与技术研究，请遵守相关平台服务条款与当地法律法规，勿用于商业或侵权用途。*

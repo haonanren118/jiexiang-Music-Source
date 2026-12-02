@@ -1,11 +1,11 @@
 /*!
  * @name 杰翔聚合音源
  * @description 全平台支持flac，wy，qq，kg支持母带；kw 仅保留官方后端，且最高 320k mp3（官方无损档文件坏帧）；kg 无损档同样锁 320k mp3；2.4.4 起 kw/wy 直链自动走 https 并带后端熔断，弱网更稳
- * @version 2.4.4
+ * @version 2.4.5
  * @author https://qm.qq.com/cgi-bin/qm/qr?k=dEBGYbmu1lIRp7bAgHFim0W1uDsYl9v5&jump_from=webapi&authKey=fmTG96MhfqDQ5KARA/OvnuWAigCAloClvYhtSiEQd0jQneXmGons54BwlAh1+bUi
  * @homepage https://github.com/baiji6/molanyinyueyuan
  * @license MIT
- * @update 2026-11-25
+ * @update 2026-12-02
  * @changelog
     1.修复wy音源
     2.新增QQ越权
@@ -34,6 +34,15 @@
       d) kw/kg 的 lossless 首档显式降级到 320k，少一次无谓往返；
       e) kg 软超时兜底：2.5 秒内若有其它后端出链就直接采用，不再每首等 animemusic 的 5 秒，
          200 首预筛的总耗时从 100 秒级压到 20 秒级（实测 40 首并发 10：34.6s → 见 README）。
+    9.【2.4.5】kg 后端池全量实测重建（2026-12-02，17 个后端逐个用真实 hash 验证）：
+      只有 3 个能出可用直链 —— 星海主后端 0.55s、animemusic 4.8s、溯音咪咕 0.1s（官方 CDN）；
+      其余 14 个分别是 404 / 410「接口已废弃」/ 401「需申请公益卡」/ 429「额度耗尽」/ 8 秒超时。
+      旧逻辑每首失败都要把这些死链串行等满（4 个一窗 × 5 窗 ≈ 40 秒以上），远超扩展侧
+      22 秒预筛预算，于是整片歌单被判「解析不出直链」—— 这是「移动网下大多不能播放」的主因。
+      本次：kg 只跑实测可用的 3 个（星海主提到首位），全失败也在 10 秒内返回；
+      同时修掉溯音咪咕的致命校验 bug —— 它拿 kg 的 hash 去比咪咕 copyrightId，永远不等，
+      等于把唯一走官方 CDN（移动网可达）的后端整条关闭，改按歌名 + 歌手比对。
+      死链全部保留在 KG_BACKENDS_RAW 里留档，恢复前请重新实测。
  */
 
 
@@ -1071,7 +1080,7 @@ const KW_BACKENDS = [
 
 // ==================== 酷狗音乐(kg) 后端接口列表（按优先级排列） ====================
 
-const KG_BACKENDS = [
+const KG_BACKENDS_RAW = [
   // 2.4.2：animemusic 是 kg 目前唯一稳定出链的后端（实测先于其余全部返回），
   // 提到首位后不再等前面一串失效后端逐个超时，解析耗时从 7–12 秒降到 1 秒级。
   {
@@ -1121,14 +1130,26 @@ const KG_BACKENDS = [
       if (!keyword) throw new Error('溯音咪咕: 缺少歌名')
       const br = quality === '128k' ? '128' : '320'
       const res = await httpFetch('https://oiapi.net/api/MiGu_Music?msg=' + encodeURIComponent(keyword) + '&br=' + br + '&n=1', {
-        method: 'GET', timeout: 8000,
+        method: 'GET', timeout: 6000,
         headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
       })
       const d = res.body
       const data = d && d.data
       if (!data || typeof data.url !== 'string' || !/^https?:\/\//i.test(data.url)) throw new Error('溯音咪咕: 无数据')
-      // 曲目校验：接口按歌名搜索，必须确认搜到的 copyrightId 与洛雪传入的一致，防止串歌
-      if (data.copyrightId && String(data.copyrightId) !== String(songmid)) throw new Error('溯音咪咕: 曲目不匹配(' + data.copyrightId + ')')
+      // 2.4.5：kg 源传进来的是酷狗 hash，与咪咕 copyrightId 永远不相等，旧校验必然抛错，
+      // 等于把这个唯一走官方 CDN（freetyst.nf.migu.cn，移动网可达）的后端整条关闭。
+      // 改为按歌名 + 歌手比对，防止串歌。
+      const normText = (v) => String(v || '').replace(/[\s\-—_()（）\[\]【】·.,，、\/&]/g, '').toLowerCase()
+      const wantName = normText(musicInfo && (musicInfo.name || musicInfo.songName))
+      const gotName = normText(data.song)
+      if (wantName && gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
+        throw new Error('溯音咪咕: 曲名不匹配(' + data.song + ')')
+      }
+      const wantSinger = normText(musicInfo && (musicInfo.singer || musicInfo.artist))
+      const gotSinger = normText(data.singer)
+      if (wantSinger && gotSinger && !gotSinger.includes(wantSinger.slice(0, 4)) && !wantSinger.includes(gotSinger.slice(0, 4))) {
+        throw new Error('溯音咪咕: 歌手不匹配(' + data.singer + ')')
+      }
       return data.url
     },
   },
@@ -1315,6 +1336,22 @@ const KG_BACKENDS = [
 ]
 
 // ==================== 咪咕音乐(mg) 后端接口列表（按优先级排列） ====================
+
+// ==================== 2.4.5：kg 可用后端白名单（2026-12-02 全量实测） ====================
+// 17 个后端逐个用真实 hash 实测（周杰伦《晴天》b3a52a7a…），只有 3 个能出可用直链：
+//   星海主后端   0.55s  返回 fsandroid.tx.kugou.com 直链，Range 206
+//   animemusic   4.85s  同上
+//   溯音咪咕     0.10s  freetyst.nf.migu.cn 官方 CDN，Range 206（修好校验后才可用）
+// 其余 14 个：404 / 410「接口已废弃，需 name 和 songmid」/ 401「请先登录用户面板申请公益卡」
+// / 429「未授权用户每日上限 10000 次已用完」/ 8 秒完全无响应（103.79.184.97）。
+// 旧行为是每首失败都要把它们串行等满（4 个一窗，17 个 = 5 窗 × 6~8s ≈ 40s+），
+// 远超扩展侧 22 秒预筛预算 → 整片歌单被判「解析不出直链」，这就是移动网/弱网下
+// 「大多不能播放」的结构性原因。现在只跑 3 个可用后端，全失败也在 10 秒内返回。
+// 死链仍保留在 KG_BACKENDS_RAW 里留档；要恢复某个后端，请先用真实 hash 实测确认能出链。
+const KG_LIVE_BACKENDS = ['星海主后端', 'animemusic', '溯音咪咕']
+const KG_BACKENDS = KG_LIVE_BACKENDS
+  .map((n) => KG_BACKENDS_RAW.find((b) => b.name === n))
+  .filter(Boolean)
 
 const MG_BACKENDS = [
   // ========== v2.4.3 补充（2026-11-22 实测）：溯音咪咕，按歌名搜索取 copyrightId 对应直链 ==========
