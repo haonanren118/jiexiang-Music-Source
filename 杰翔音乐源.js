@@ -1,7 +1,7 @@
 /*!
  * @name 杰翔聚合音源
  * @description 全平台支持flac，wy，qq，kg支持母带；kw 仅保留官方后端，且最高 320k mp3（官方无损档文件坏帧）；kg 无损档同样锁 320k mp3；2.4.4 起 kw/wy 直链自动走 https 并带后端熔断，弱网更稳
- * @version 2.4.7
+ * @version 2.4.8
  * @author https://qm.qq.com/cgi-bin/qm/qr?k=dEBGYbmu1lIRp7bAgHFim0W1uDsYl9v5&jump_from=webapi&authKey=fmTG96MhfqDQ5KARA/OvnuWAigCAloClvYhtSiEQd0jQneXmGons54BwlAh1+bUi
  * @homepage https://github.com/baiji6/molanyinyueyuan
  * @license MIT
@@ -51,6 +51,11 @@
       与咪咕的「周杰伦」不同）以及繁体曲名。改为「**共同字**」判定：曲名/歌手只要有一
       个共同字符就放行（简繁多数共用字，`A35周杰伦` 与 `周杰伦` 仍共享「周杰伦」三字），
       完全没有交集才判串歌。实测 `Brahms: Variations…` 对「晴天」仍被正确拦下。
+   12.【2.4.8】实测推翻「简繁误杀」的判断：日志 `歌手不匹配(got=买辣椒也用券 want=林俊杰)`
+      是**正确拦截** —— 咪咕按歌名只返回一条（《起风了》只给买辣椒原唱），点林俊杰版必然串歌。
+      因此判定改回**严格**：曲名/歌手拆成多歌手列表后逐个 includes 比对，只要有任意一组
+      对得上就采用，完全对不上就放弃咪咕兜底（宁可这次解析失败，也不给错版本）。
+      同时修掉 2.4.5 里 `slice(0,4)` 把 `周杰伦/杨瑞代` 截成 `周杰伦杨` 的老问题。
  */
 
 
@@ -1154,23 +1159,25 @@ const KG_BACKENDS_RAW = [
       const normText = (v) => String(v || '')
         .replace(/[\s\-—_()（）\[\]【】·.,，、\/&?？!！:：'"“”‘’]/g, '')
         .toLowerCase()
-      // 2.4.7：只要有一个共同字符就放行 —— 简繁（周杰倫/周杰伦）、带前缀的歌手
-      // （`A35 - 周杰伦` 规范化为 `a35周杰伦`）都能过；完全没有交集才判串歌。
-      const shareChar = (a, b) => {
-        if (!a || !b) return true
-        const setB = new Set(b)
-        for (const c of new Set(a)) if (setB.has(c)) return true
-        return false
+      // 2.4.8：严格比对 —— 咪咕按歌名只返回一条结果，不同版本（《起风了》的买辣椒版 /
+      // 林俊杰版）必然串歌，所以只有曲名与歌手都对得上才采用。多歌手（`周杰伦/杨瑞代`）
+      // 先拆分再两两比对，避免 2.4.5 里 slice(0,4) 把组合截断成 `周杰伦杨` 的老问题。
+      const splitNames = (v) => {
+        const raw = Array.isArray(v)
+          ? v.map((x) => (x && typeof x === 'object' ? (x.name || x.title || '') : String(x || ''))).join('/')
+          : String(v == null ? '' : v)
+        return raw.split(/[\/,，、&;；|]+/).map(normText).filter(Boolean)
       }
-      const wantName = normText(musicInfo && (musicInfo.name || musicInfo.songName))
-      const gotName = normText(data.song)
-      if (!shareChar(wantName, gotName)) {
-        throw new Error('溯音咪咕: 曲名不匹配(' + data.song + ')')
+      const anyMatch = (a, b) => a.some((x) => b.some((y) => y.includes(x) || x.includes(y)))
+      const wantNames = splitNames(musicInfo && (musicInfo.name || musicInfo.songName))
+      const gotNames = splitNames(data.song)
+      if (wantNames.length && gotNames.length && !anyMatch(wantNames, gotNames)) {
+        throw new Error('溯音咪咕: 曲名不匹配(got=' + data.song + ' want=' + (musicInfo && musicInfo.name) + ')')
       }
-      const wantSinger = normText(musicInfo && (musicInfo.singer || musicInfo.artist))
-      const gotSinger = normText(data.singer)
-      if (!shareChar(wantSinger, gotSinger)) {
-        throw new Error('溯音咪咕: 歌手不匹配(' + data.singer + ')')
+      const wantSingers = splitNames(musicInfo && (musicInfo.singer || musicInfo.artist))
+      const gotSingers = splitNames(data.singer)
+      if (wantSingers.length && gotSingers.length && !anyMatch(wantSingers, gotSingers)) {
+        throw new Error('溯音咪咕: 歌手不匹配(got=' + data.singer + ' want=' + (musicInfo && musicInfo.singer) + ')')
       }
       return data.url
     },
